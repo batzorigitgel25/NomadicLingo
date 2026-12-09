@@ -1,0 +1,115 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated learner profile and overall XP/streak progress",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated Firebase UID" },
+        "displayName": { "type": "string", "description": "Display name shown on profile" },
+        "selectedLanguageCode": { "type": "string", "description": "Currently active target world language code" },
+        "proficiencyLevel": { "type": "string", "enum": ["A1", "A2", "B1", "B2"], "description": "Assessed proficiency level" },
+        "onboardingCompleted": { "type": "boolean", "description": "Whether initial language and level setup completed" },
+        "totalXp": { "type": "integer", "description": "Cumulative XP earned across all languages" },
+        "streakDays": { "type": "integer", "description": "Consecutive days practiced" },
+        "lastPracticeDate": { "type": "string", "description": "ISO date string (yyyy-MM-dd) of last completed practice" },
+        "dailyGoalXp": { "type": "integer", "description": "Daily XP target" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when last updated" }
+      },
+      "required": [
+        "userId", "displayName", "selectedLanguageCode", "totalXp",
+        "streakDays", "lastPracticeDate", "dailyGoalXp", "createdAt", "updatedAt"
+      ]
+    },
+    "CustomLanguage": {
+      "title": "CustomLanguage",
+      "description": "User-added custom world language metadata",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase UID" },
+        "languageCode": { "type": "string", "description": "Normalized language identifier" },
+        "nameMn": { "type": "string", "description": "Language name in Mongolian" },
+        "nativeName": { "type": "string", "description": "Native language name" },
+        "flagEmoji": { "type": "string", "description": "Flag or globe emoji" },
+        "localeTag": { "type": "string", "description": "BCP-47 locale tag for TTS/Speech" },
+        "regionMn": { "type": "string", "description": "World region label in Mongolian" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when last updated" }
+      },
+      "required": [
+        "userId", "languageCode", "nameMn", "nativeName",
+        "flagEmoji", "localeTag", "regionMn", "createdAt", "updatedAt"
+      ]
+    },
+    "LanguageProgress": {
+      "title": "LanguageProgress",
+      "description": "Per-language lesson completion and XP progress",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase UID" },
+        "languageCode": { "type": "string", "description": "Target world language code" },
+        "xp": { "type": "integer", "description": "XP earned in this language" },
+        "completedLessonIds": { "type": "array", "description": "List of completed lesson identifiers" },
+        "lessonsCompletedCount": { "type": "integer", "description": "Count of completed lessons" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when last updated" }
+      },
+      "required": [
+        "userId", "languageCode", "xp", "completedLessonIds",
+        "lessonsCompletedCount", "createdAt", "updatedAt"
+      ]
+    },
+    "VocabProgress": {
+      "title": "VocabProgress",
+      "description": "Per-card flashcard mastery state",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase UID" },
+        "languageCode": { "type": "string", "description": "Target world language code" },
+        "mastery": { "type": "string", "enum": ["new", "learning", "mastered"], "description": "Mastery level of the vocabulary card" },
+        "reviewCount": { "type": "integer", "description": "Number of times reviewed" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when last updated" }
+      },
+      "required": ["userId", "languageCode", "mastery", "reviewCount", "createdAt", "updatedAt"]
+    },
+    "TutorMessageRecord": {
+      "title": "TutorMessageRecord",
+      "description": "Saved AI tutor conversation turn",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase UID" },
+        "languageCode": { "type": "string", "description": "Target world language code" },
+        "topicId": { "type": "string", "description": "Conversation scenario topic ID" },
+        "role": { "type": "string", "enum": ["user", "model"], "description": "Message author role" },
+        "text": { "type": "string", "description": "Message body text" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when created" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when last updated" }
+      },
+      "required": ["userId", "languageCode", "topicId", "role", "text", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Learner profile and overall stats"
+    },
+    "/users/{userId}/customLanguages/{langCode}": {
+      "schema": { "$ref": "#/entities/CustomLanguage" },
+      "description": "User-added custom world languages"
+    },
+    "/users/{userId}/languageProgress/{langCode}": {
+      "schema": { "$ref": "#/entities/LanguageProgress" },
+      "description": "Per-language lesson completion and XP"
+    },
+    "/users/{userId}/vocabProgress/{cardId}": {
+      "schema": { "$ref": "#/entities/VocabProgress" },
+      "description": "Per-card flashcard mastery state"
+    },
+    "/users/{userId}/tutorMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/TutorMessageRecord" },
+      "description": "AI tutor conversation history"
+    }
+  }
+}

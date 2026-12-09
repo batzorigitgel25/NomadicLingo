@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Centered inside 66dp safe zone (21..87) for Material You monochrome themed icons -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M54,28C39.64,28 28,39.64 28,54c0,4.55 1.17,8.83 3.22,12.55L29,77l10.85,-2.17C43.95,78.12 48.8,80 54,80c14.36,0 26,-11.64 26,-26S68.36,28 54,28zM54,34c11.05,0 20,8.95 20,20s-8.95,20 -20,20 -20,-8.95 -20,-20S42.95,34 54,34z" />
+    <path
+        android:fillColor="#000000"
+        android:pathData="M54,39l-11,22h5.2l2.3,-5h7l2.3,5H65L54,39zM51.7,52l2.3,-5.4 2.3,5.4H51.7z" />
+</vector>

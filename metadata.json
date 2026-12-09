@@ -1,0 +1,6 @@
+{
+  "name": "NomadicLingo",
+  "description": "Монгол хэлээр Англи, Солонгос, Япон, Хятад, Герман, Франц хэл сурах тоглоомжсон хичээл, флаш карт, дуудлага ба AI багш бүхий аппликейшн.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
