@@ -15,25 +15,74 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  publish_web:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Validate web assets
+        run: |
+          node --check web/data.js
+          node --check web/app.js
+          node --check web/sw.js
+
+      - name: Upload website artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NomadicLingo-website
+          path: web
+          if-no-files-found: error
+
+      - name: Publish website to gh-pages branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          TEMP_DIR=$(mktemp -d)
+          cp -R web/. "$TEMP_DIR"/
+          touch "$TEMP_DIR/.nojekyll"
+          git checkout --orphan gh-pages
+          git rm -rf . >/dev/null 2>&1 || true
+          git clean -fdxq
+          cp -a "$TEMP_DIR"/. .
+          git add -A
+          git commit -m "Deploy NomadicLingo website"
+          git push --force origin HEAD:gh-pages
+
+  deploy_pages:
+    needs: publish_web
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Setup GitHub Pages
+        id: pages
+        continue-on-error: true
         uses: actions/configure-pages@v5
         with:
           enablement: true
 
-      - name: Upload web artifact
+      - name: Upload Pages artifact
+        if: steps.pages.outcome == 'success'
         uses: actions/upload-pages-artifact@v3
         with:
           path: web
 
       - name: Deploy to GitHub Pages
         id: deployment
+        if: steps.pages.outcome == 'success'
         uses: actions/deploy-pages@v4
+
+      - name: Pages fallback instructions
+        if: steps.pages.outcome != 'success'
+        run: |
+          printf '%s\n' \
+            '### Website build ready (gh-pages branch & artifact uploaded)' \
+            '- Downloadable static site artifact: **NomadicLingo-website**' \
+            '- Branch **gh-pages** was updated with the web/ folder.' \
+            '- To publish live if needed, set repo visibility to **Public** and enable **Settings -> Pages -> Source: gh-pages (root)** or **GitHub Actions**.' \
+            >> "$GITHUB_STEP_SUMMARY"

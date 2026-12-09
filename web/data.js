@@ -1,6 +1,6 @@
 // NomadicLingo Web Curriculum, Achievements, Math Generator & Bilingual Strings
 
-export const UI_TEXT = {
+const UI_TEXT = {
   mn: {
     brandSub: 'Хэл & Математикийн Вэб Платформ',
     navLessons: 'Хичээл',
@@ -159,7 +159,7 @@ export const UI_TEXT = {
   }
 };
 
-export const LANGUAGES = [
+const LANGUAGES = [
   {
     code: 'en',
     flag: '🇬🇧',
@@ -404,7 +404,7 @@ export const LANGUAGES = [
   }
 ];
 
-export const BADGE_DEFINITIONS = [
+const BADGE_DEFINITIONS = [
   { id: 'vocab_1', cat: 'vocab', tier: 'bronze', icon: '✨', titleMn: 'Анхны үг', titleEn: 'First Word', descMn: 'Эхний 1 үгийг флаш картаар бүрэн цээжлэх', descEn: 'Master your very first vocabulary word', target: 1 },
   { id: 'vocab_10', cat: 'vocab', tier: 'bronze', icon: '📘', titleMn: '10 үг сурсан', titleEn: '10 Words Learned', descMn: '10 үгийг бүрэн цээжилж үгсийн сангаа эхлүүлэх', descEn: 'Master 10 vocabulary words with flashcards', target: 10 },
   { id: 'vocab_25', cat: 'vocab', tier: 'silver', icon: '📚', titleMn: '25 үгийн сан', titleEn: '25 Words Collector', descMn: '25 үгийг цээжилж өдөр тутмын ярианд бэлэн болох', descEn: 'Master 25 words across your flashcard decks', target: 25 },
@@ -419,21 +419,21 @@ export const BADGE_DEFINITIONS = [
   { id: 'xp_500', cat: 'mastery', tier: 'emerald', icon: '🏆', titleMn: '500 XP Аянчин', titleEn: '500 XP Voyager', descMn: 'Нийт 500 оноо (XP) цуглуулах', descEn: 'Collect 500 total XP across your journey', target: 500 }
 ];
 
-export const MATH_TOPICS = [
+const MATH_TOPICS = [
   { id: 'arithmetic', emoji: '➕', mn: 'Тооцоолол', en: 'Arithmetic', subMn: 'Нэмэх, хасах, үржих, хуваах', subEn: 'Add, subtract, multiply, divide' },
   { id: 'fractions', emoji: '➗', mn: 'Бутархай ба %', en: 'Fractions & %', subMn: 'Хувь, энгийн ба аравтын бутархай', subEn: 'Percentages, fractions & decimals' },
   { id: 'algebra', emoji: '✖️', mn: 'Алгебр', en: 'Algebra', subMn: 'Шугаман тэгшитгэл, квадрат, язгуур', subEn: 'Equations, squares & roots' },
   { id: 'geometry', emoji: '📐', mn: 'Геометр', en: 'Geometry', subMn: 'Талбай, периметр, өнцөг, Пифагор', subEn: 'Area, perimeter, angles & Pythagoras' }
 ];
 
-export const MATH_FORMULAS = [
+const MATH_FORMULAS = [
   { topic: 'arithmetic', titleMn: 'Үйлдлийн дараалал', titleEn: 'Order of Operations', formula: '( ) → aⁿ → × / ÷ → + / -', ex: '4 + 3 × 5 = 19', mn: 'Эхлээд хаалт, дараа нь зэрэг ба үржих/хуваах, эцэст нь нэмэх/хасах.', en: 'Parentheses first, then powers, multiplication/division, then addition/subtraction.' },
   { topic: 'fractions', titleMn: 'Хувь олох томьёо', titleEn: 'Percentage Formula', formula: 'p% of N = (p ÷ 100) × N', ex: '25% of 80 = 20', mn: '25% = 1/4, 50% = 1/2 тул цээжээр хурдан бодож болно.', en: '25% = 1/4 and 50% = 1/2 make quick mental shortcuts.' },
   { topic: 'algebra', titleMn: 'Шугаман тэгшитгэл', titleEn: 'Linear Equation', formula: 'ax + b = c → x = (c - b) / a', ex: '3x + 4 = 19 → x = 5', mn: 'Тогтмол тоог нөгөө тал руу эсрэг тэмдгээр шилжүүлж хуваана.', en: 'Move the constant to the opposite side and divide by a.' },
   { topic: 'geometry', titleMn: 'Пифагорын теорем', titleEn: 'Pythagorean Theorem', formula: 'a² + b² = c²', ex: '3² + 4² = 5² (25)', mn: 'Тэгш өнцөгт гурвалжны катетуудын квадратын нийлбэр гипотенузын квадраттай тэнцүү.', en: 'Sum of squared legs equals the squared hypotenuse.' }
 ];
 
-export function shuffleArray(list) {
+function shuffleArray(list) {
   const arr = [...list];
   for (let i = arr.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -462,7 +462,7 @@ function intOptions(correct) {
   return shuffleArray([...set]).map(String);
 }
 
-export function generateMathSet(topic, difficulty, count = 8) {
+function generateMathSet(topic, difficulty, count = 8) {
   const questions = [];
   for (let i = 0; i < count; i++) {
     const kind = i % 3;
@@ -642,3 +642,13 @@ export function generateMathSet(topic, difficulty, count = 8) {
   }
   return questions;
 }
+
+globalThis.NomadicLingoData = {
+  UI_TEXT,
+  LANGUAGES,
+  BADGE_DEFINITIONS,
+  MATH_TOPICS,
+  MATH_FORMULAS,
+  shuffleArray,
+  generateMathSet
+};

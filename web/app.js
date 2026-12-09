@@ -1,4 +1,4 @@
-import {
+const {
   UI_TEXT,
   LANGUAGES,
   BADGE_DEFINITIONS,
@@ -6,7 +6,16 @@ import {
   MATH_FORMULAS,
   shuffleArray,
   generateMathSet
-} from './data.js';
+} = globalThis.NomadicLingoData;
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 const STORAGE_KEY = 'nomadiclingo_web_v1';
 
@@ -790,7 +799,7 @@ function renderTutorView(container) {
 
       <div class="chat-window" id="chatWindow">
         ${session.chatHistory
-          .map((m) => `<div class="chat-msg ${m.role}">${m.text}</div>`)
+          .map((m) => `<div class="chat-msg ${m.role}">${escapeHtml(m.text)}</div>`)
           .join('')}
       </div>
 
@@ -1100,7 +1109,7 @@ document.querySelectorAll('.modal-backdrop').forEach((bg) => {
   });
 });
 
-if ('serviceWorker' in navigator) {
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   });
