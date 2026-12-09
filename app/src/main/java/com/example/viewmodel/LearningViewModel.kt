@@ -17,6 +17,7 @@ import com.example.data.OfflineStarterCourses
 import com.example.data.OnboardingPrefs
 import com.example.data.TutorStreamEvent
 import com.example.data.WorldLanguagesCatalog
+import com.example.firebase.FirebaseRuntime
 import com.example.model.FlashcardItem
 import com.example.model.LanguageProgress
 import com.example.model.LessonModule
@@ -497,7 +498,8 @@ class LearningViewModel(
                 }
             }
 
-            if (!networkMonitor.isCurrentlyOnline()) {
+            val firebaseReady = FirebaseRuntime.isInitialized(appContext)
+            if (!networkMonitor.isCurrentlyOnline() || !firebaseReady) {
                 val starter = if (!forceRegenerate) {
                     OfflineStarterCourses.getStarterCourse(language.code, uiLang)
                 } else {
@@ -888,7 +890,8 @@ class LearningViewModel(
                 return@launch
             }
 
-            val streamFlow = if (online) {
+            val useCloudAi = online && FirebaseRuntime.isInitialized(appContext)
+            val streamFlow = if (useCloudAi) {
                 aiTutorRepository.streamReply(
                     language = language,
                     scenario = scenario,

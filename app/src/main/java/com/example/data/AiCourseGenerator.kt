@@ -2,6 +2,7 @@ package com.example.data
 
 import android.content.Context
 import android.util.Log
+import com.example.firebase.FirebaseRuntime
 import com.example.model.ExerciseType
 import com.example.model.FlashcardItem
 import com.example.model.GeneratedCoursePack
@@ -237,6 +238,14 @@ class AiCourseGenerator(context: Context) {
         language: TargetLanguage,
         uiLang: AppUiLanguage = AppUiLanguage.MN
     ): Result<GeneratedCoursePack> {
+        if (!FirebaseRuntime.isInitialized()) {
+            return Result.failure(
+                IllegalStateException(
+                    if (uiLang == AppUiLanguage.EN) "Cloud AI is not configured in this build."
+                    else "Үүлэн AI энэ хувилбарт идэвхжээгүй байна."
+                )
+            )
+        }
         return try {
             val prompt = if (uiLang == AppUiLanguage.EN) {
                 val enName = language.localizedName(AppUiLanguage.EN)
@@ -314,6 +323,14 @@ class AiCourseGenerator(context: Context) {
         existingFlashcards: List<FlashcardItem>,
         uiLang: AppUiLanguage = AppUiLanguage.MN
     ): Result<GeneratedCoursePack> {
+        if (!FirebaseRuntime.isInitialized()) {
+            return Result.failure(
+                IllegalStateException(
+                    if (uiLang == AppUiLanguage.EN) "Cloud AI is not configured in this build."
+                    else "Үүлэн AI энэ хувилбарт идэвхжээгүй байна."
+                )
+            )
+        }
         return try {
             val lessonOffset = (existingLessons.maxOfOrNull { it.order } ?: existingLessons.size).coerceAtLeast(existingLessons.size)
             val flashcardOffset = existingFlashcards.size

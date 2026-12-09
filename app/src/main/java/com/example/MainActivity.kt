@@ -73,6 +73,7 @@ import com.example.data.AiTutorRepository
 import com.example.data.LearningDataSource
 import com.example.data.LearningRepository
 import com.example.data.LocalOfflineRepository
+import com.example.firebase.FirebaseRuntime
 import com.example.firebase.TokenSessionManager
 import com.example.firebase.configureAppCheck
 import com.example.model.LessonModule
@@ -100,13 +101,12 @@ import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.AppThemePrefs
 import com.example.ui.theme.NomadicLingoTheme
 import com.example.viewmodel.LearningViewModel
-import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
-import com.google.firebase.auth.auth
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -172,26 +172,31 @@ private enum class MainTab(
 }
 
 @Composable
-fun AppNavigation(auth: FirebaseAuth = Firebase.auth) {
+fun AppNavigation(
+    auth: FirebaseAuth? = FirebaseRuntime.authOrNull(LocalContext.current)
+) {
     val context = LocalContext.current
     val networkMonitor = remember(context) { NetworkMonitor(context.applicationContext) }
     DisposableEffect(networkMonitor) {
         onDispose { networkMonitor.release() }
     }
 
-    val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
+    val authFlow = remember(auth) { auth?.authStateFlow() ?: flowOf(null) }
+    val currentUser by authFlow.collectAsStateWithLifecycle(initialValue = auth?.currentUser)
     val isOnline by networkMonitor.isOnline.collectAsStateWithLifecycle()
     var useTrialGuestMode by rememberSaveable { mutableStateOf(false) }
     var suppressAutoOffline by rememberSaveable { mutableStateOf(false) }
     var autoEnteredOffline by rememberSaveable {
-        mutableStateOf(auth.currentUser == null && !networkMonitor.isOnline.value)
+        mutableStateOf(auth == null || (auth.currentUser == null && !networkMonitor.isOnline.value))
     }
 
-    LaunchedEffect(isOnline, currentUser) {
-        if (currentUser != null || isOnline) {
+    LaunchedEffect(isOnline, currentUser, auth) {
+        if (currentUser != null || (auth != null && isOnline)) {
             suppressAutoOffline = false
         }
-        if (currentUser == null && !isOnline && !suppressAutoOffline) {
+        if (auth == null && !suppressAutoOffline) {
+            autoEnteredOffline = true
+        } else if (currentUser == null && !isOnline && !suppressAutoOffline) {
             autoEnteredOffline = true
         }
     }
@@ -221,7 +226,7 @@ fun AppNavigation(auth: FirebaseAuth = Firebase.auth) {
                 onExitOfflineMode = {
                     useTrialGuestMode = false
                     autoEnteredOffline = false
-                    if (!isOnline) {
+                    if (!isOnline || auth == null) {
                         suppressAutoOffline = true
                     }
                 }
@@ -246,7 +251,9 @@ private fun AuthenticatedApp(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val credentialManager = remember(context) {
+        runCatching { CredentialManager.create(context) }.getOrNull()
+    }
 
     val viewModel: LearningViewModel = viewModel(
         key = "${currentUserId}_$isOfflineGuestMode",
@@ -462,7 +469,9 @@ private fun AuthenticatedApp(
                     .padding(innerPadding)
             ) {
                 if (useRail) {
-                    NavigationRail {
+                    NavigationRail(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                    ) {
                         MainTab.entries.forEach { tab ->
                             val selected = currentTab == tab
                             val label = uiText(tab.labelMn, tab.labelEn)
@@ -476,7 +485,9 @@ private fun AuthenticatedApp(
                                     )
                                 },
                                 label = { Text(label) },
-                                modifier = Modifier.testTag(tab.testTagName)
+                                modifier = Modifier
+                                    .padding(vertical = 4.dp)
+                                    .testTag(tab.testTagName)
                             )
                         }
                     }

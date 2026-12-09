@@ -1,10 +1,8 @@
 package com.example.firebase
 
 import android.util.Log
-import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
-import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
@@ -19,7 +17,7 @@ object TokenSessionManager {
     private val REFRESH_THRESHOLD_SECONDS = TimeUnit.MINUTES.toSeconds(5)
 
     suspend fun ensureFreshIdToken(
-        user: FirebaseUser? = Firebase.auth.currentUser,
+        user: FirebaseUser? = FirebaseRuntime.authOrNull()?.currentUser,
         forceRefresh: Boolean = false
     ): String? {
         val currentUser = user ?: return null
@@ -41,14 +39,14 @@ object TokenSessionManager {
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "Automatic Firebase ID token refresh failed: ${e.message}", e)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Automatic Firebase ID token refresh failed: ${t.message}", t)
             null
         }
     }
 
     suspend fun consumePendingAuthResult(): FirebaseUser? {
-        val pendingTask = Firebase.auth.pendingAuthResult ?: return null
+        val pendingTask = FirebaseRuntime.authOrNull()?.pendingAuthResult ?: return null
         return try {
             val result = withTimeoutOrNull(4_000L) {
                 pendingTask.await()
@@ -57,21 +55,27 @@ object TokenSessionManager {
             result.user
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "Pending OAuth result failed: ${e.message}", e)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Pending OAuth result failed: ${t.message}", t)
             null
         }
     }
 
-    fun registerIdTokenListener(onTokenUpdated: (FirebaseUser?) -> Unit): FirebaseAuth.IdTokenListener {
-        val listener = FirebaseAuth.IdTokenListener { auth ->
-            onTokenUpdated(auth.currentUser)
+    fun registerIdTokenListener(onTokenUpdated: (FirebaseUser?) -> Unit): FirebaseAuth.IdTokenListener? {
+        val auth = FirebaseRuntime.authOrNull() ?: return null
+        val listener = FirebaseAuth.IdTokenListener { firebaseAuth ->
+            onTokenUpdated(firebaseAuth.currentUser)
         }
-        Firebase.auth.addIdTokenListener(listener)
-        return listener
+        return runCatching {
+            auth.addIdTokenListener(listener)
+            listener
+        }.getOrNull()
     }
 
-    fun unregisterIdTokenListener(listener: FirebaseAuth.IdTokenListener) {
-        Firebase.auth.removeIdTokenListener(listener)
+    fun unregisterIdTokenListener(listener: FirebaseAuth.IdTokenListener?) {
+        if (listener == null) return
+        runCatching {
+            FirebaseRuntime.authOrNull()?.removeIdTokenListener(listener)
+        }
     }
 }

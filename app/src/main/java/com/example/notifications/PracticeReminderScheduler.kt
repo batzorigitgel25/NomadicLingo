@@ -203,14 +203,18 @@ object PracticeReminderScheduler {
         } else {
             "Аппыг 24 цагаас дээш хугацаанд нээгээгүй үед давтлага сануулна."
         }
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            name,
-            NotificationManager.IMPORTANCE_DEFAULT
-        ).apply {
-            description = desc
+        runCatching {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                name,
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = desc
+            }
+            manager.createNotificationChannel(channel)
+        }.onFailure { err ->
+            Log.w(TAG, "Failed to create notification channel", err)
         }
-        manager.createNotificationChannel(channel)
     }
 
     @SuppressLint("MissingPermission")
@@ -280,20 +284,28 @@ object PracticeReminderScheduler {
     }
 
     private fun scheduleAlarmAt(context: Context, triggerAtMs: Long) {
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-        val pendingIntent = reminderPendingIntent(context)
-        alarmManager.cancel(pendingIntent)
-        alarmManager.setAndAllowWhileIdle(
-            AlarmManager.RTC_WAKEUP,
-            triggerAtMs,
-            pendingIntent
-        )
+        runCatching {
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val pendingIntent = reminderPendingIntent(context)
+            alarmManager.cancel(pendingIntent)
+            alarmManager.setAndAllowWhileIdle(
+                AlarmManager.RTC_WAKEUP,
+                triggerAtMs,
+                pendingIntent
+            )
+        }.onFailure { err ->
+            Log.w(TAG, "Unable to schedule inactivity reminder alarm", err)
+        }
     }
 
     fun cancelScheduledReminder(context: Context) {
         val appContext = context.applicationContext
-        val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
-        alarmManager?.cancel(reminderPendingIntent(appContext))
+        runCatching {
+            val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+            alarmManager?.cancel(reminderPendingIntent(appContext))
+        }.onFailure { err ->
+            Log.w(TAG, "Unable to cancel scheduled reminder", err)
+        }
         prefs(appContext).edit { putLong(KEY_NEXT_SCHEDULED_MS, 0L) }
     }
 

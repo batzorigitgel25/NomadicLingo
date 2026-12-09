@@ -37,7 +37,7 @@ class NetworkMonitor(context: Context) {
                 .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
                 .build()
             connectivityManager?.registerNetworkCallback(request, networkCallback)
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             _isOnline.value = checkCurrentlyOnline()
         }
     }
@@ -49,17 +49,20 @@ class NetworkMonitor(context: Context) {
     }
 
     fun release() {
-        try {
+        runCatching {
             connectivityManager?.unregisterNetworkCallback(networkCallback)
-        } catch (_: Exception) {
         }
     }
 
     private fun checkCurrentlyOnline(): Boolean {
-        val cm = connectivityManager ?: return true
-        val activeNetwork = cm.activeNetwork ?: return false
-        val capabilities = cm.getNetworkCapabilities(activeNetwork) ?: return false
-        return checkCapabilitiesOnline(capabilities)
+        return try {
+            val cm = connectivityManager ?: return true
+            val activeNetwork = cm.activeNetwork ?: return false
+            val capabilities = cm.getNetworkCapabilities(activeNetwork) ?: return false
+            checkCapabilitiesOnline(capabilities)
+        } catch (_: Throwable) {
+            true
+        }
     }
 
     private fun checkCapabilitiesOnline(capabilities: NetworkCapabilities): Boolean {

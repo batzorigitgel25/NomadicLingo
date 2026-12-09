@@ -14,6 +14,7 @@ import androidx.credentials.exceptions.GetCredentialProviderConfigurationExcepti
 import androidx.credentials.exceptions.GetCredentialUnsupportedException
 import androidx.credentials.exceptions.NoCredentialException
 import com.example.BuildConfig
+import com.example.firebase.FirebaseRuntime
 import com.example.firebase.MobileServicesEnvironment
 import com.example.firebase.TokenSessionManager
 import com.example.firebase.detectMobileServicesEnvironment
@@ -24,14 +25,12 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
-import com.google.firebase.Firebase
 import com.google.firebase.auth.FacebookAuthProvider
 import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseAuthWebException
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.OAuthProvider
-import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
@@ -73,22 +72,33 @@ fun ensureFacebookSdkInitialized(context: Context): Boolean {
         }
         facebookSdkReady = FacebookSdk.isInitialized()
         facebookSdkReady
-    } catch (e: Exception) {
-        Log.w(TAG, "Facebook SDK initialization failed: ${e.message}", e)
+    } catch (t: Throwable) {
+        Log.w(TAG, "Facebook SDK initialization failed: ${t.message}", t)
         false
     }
 }
+
+private fun cloudAuthUnavailableMessage(): String = AppLanguagePrefs.pick(
+    "Үүлэн бүртгэл энэ хувилбар эсвэл төхөөрөмж дээр идэвхгүй байна. \"Туршилтаар оролдож үзэх\" товчоор шууд ашиглаарай.",
+    "Cloud sign-in is unavailable in this build or device. Tap \"Try It Out\" to use the app immediately."
+)
 
 fun signInWithFacebookToken(
     accessTokenString: String,
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit,
-    scope: CoroutineScope
+    scope: CoroutineScope,
+    context: Context? = null
 ) {
+    val auth = FirebaseRuntime.authOrNull(context)
+    if (auth == null) {
+        onAuthError(cloudAuthUnavailableMessage())
+        return
+    }
     scope.launch {
         try {
             val credential = FacebookAuthProvider.getCredential(accessTokenString)
-            val result = Firebase.auth.signInWithCredential(credential).await()
+            val result = auth.signInWithCredential(credential).await()
             TokenSessionManager.ensureFreshIdToken(result.user)
             onAuthSuccess()
         } catch (e: CancellationException) {
@@ -101,10 +111,10 @@ fun signInWithFacebookToken(
                     "This email is already linked to another sign-in method (such as Google). Please sign in with that method."
                 )
             )
-        } catch (e: Exception) {
-            Log.e(TAG, "Facebook Firebase sign-in failed", e)
+        } catch (t: Throwable) {
+            Log.e(TAG, "Facebook Firebase sign-in failed", t)
             onAuthError(
-                e.localizedMessage ?: AppLanguagePrefs.pick(
+                t.localizedMessage ?: AppLanguagePrefs.pick(
                     "Facebook эрхээр нэвтрэхэд алдаа гарлаа.",
                     "Failed to sign in with Facebook."
                 )
@@ -120,6 +130,11 @@ fun signInWithFacebookWebOAuth(
     scope: CoroutineScope,
     onAuthCancelled: () -> Unit = {}
 ) {
+    val auth = FirebaseRuntime.authOrNull(context)
+    if (auth == null) {
+        onAuthError(cloudAuthUnavailableMessage())
+        return
+    }
     val activity = context as? Activity
     if (activity == null) {
         onAuthError(
@@ -130,12 +145,16 @@ fun signInWithFacebookWebOAuth(
         )
         return
     }
+    if (!FirebaseRuntime.hasBrowserForOAuth(context)) {
+        onAuthError(cloudAuthUnavailableMessage())
+        return
+    }
 
     val provider = OAuthProvider.newBuilder("facebook.com")
         .setScopes(listOf("email", "public_profile"))
         .build()
 
-    val pendingTask = Firebase.auth.pendingAuthResult
+    val pendingTask = auth.pendingAuthResult
     if (pendingTask != null) {
         pendingTask
             .addOnSuccessListener { result ->
@@ -150,17 +169,21 @@ fun signInWithFacebookWebOAuth(
         return
     }
 
-    Firebase.auth
-        .startActivityForSignInWithProvider(activity, provider)
-        .addOnSuccessListener { result ->
-            scope.launch {
-                TokenSessionManager.ensureFreshIdToken(result.user)
-                onAuthSuccess()
+    try {
+        auth.startActivityForSignInWithProvider(activity, provider)
+            .addOnSuccessListener { result ->
+                scope.launch {
+                    TokenSessionManager.ensureFreshIdToken(result.user)
+                    onAuthSuccess()
+                }
             }
-        }
-        .addOnFailureListener { e ->
-            handleFacebookWebOAuthFailure(e, onAuthError, onAuthCancelled)
-        }
+            .addOnFailureListener { e ->
+                handleFacebookWebOAuthFailure(e, onAuthError, onAuthCancelled)
+            }
+    } catch (t: Throwable) {
+        Log.e(TAG, "Unable to launch Facebook Web OAuth activity", t)
+        onAuthError(t.localizedMessage ?: cloudAuthUnavailableMessage())
+    }
 }
 
 private fun handleFacebookWebOAuthFailure(
@@ -208,48 +231,58 @@ private fun handleFacebookWebOAuthFailure(
 
 fun attemptAutoSignIn(
     context: Context,
-    credentialManager: CredentialManager,
+    credentialManager: CredentialManager?,
     onAuthSuccess: () -> Unit,
     onUnauthenticated: () -> Unit,
     scope: CoroutineScope
 ) {
+    val auth = FirebaseRuntime.authOrNull(context)
+    if (auth == null) {
+        onUnauthenticated()
+        return
+    }
     scope.launch {
-        val current = Firebase.auth.currentUser
-        if (current != null) {
-            TokenSessionManager.ensureFreshIdToken(current)
-            onAuthSuccess()
-            return@launch
-        }
-
-        val pendingUser = TokenSessionManager.consumePendingAuthResult()
-        if (pendingUser != null) {
-            TokenSessionManager.ensureFreshIdToken(pendingUser)
-            onAuthSuccess()
-            return@launch
-        }
-
-        val env = detectMobileServicesEnvironment(context)
-        if (env == MobileServicesEnvironment.WEB_OAUTH_FALLBACK) {
-            onUnauthenticated()
-            return@launch
-        }
-
-        val clientId = resolveDefaultWebClientId(context)
-        if (clientId == null) {
-            onUnauthenticated()
-            return@launch
-        }
-
-        val googleIdOption = GetGoogleIdOption.Builder()
-            .setFilterByAuthorizedAccounts(true)
-            .setServerClientId(clientId)
-            .setAutoSelectEnabled(true)
-            .build()
-        val request = GetCredentialRequest.Builder()
-            .addCredentialOption(googleIdOption)
-            .build()
-
         try {
+            val current = auth.currentUser
+            if (current != null) {
+                TokenSessionManager.ensureFreshIdToken(current)
+                onAuthSuccess()
+                return@launch
+            }
+
+            val pendingUser = TokenSessionManager.consumePendingAuthResult()
+            if (pendingUser != null) {
+                TokenSessionManager.ensureFreshIdToken(pendingUser)
+                onAuthSuccess()
+                return@launch
+            }
+
+            if (credentialManager == null) {
+                onUnauthenticated()
+                return@launch
+            }
+
+            val env = detectMobileServicesEnvironment(context)
+            if (env == MobileServicesEnvironment.WEB_OAUTH_FALLBACK) {
+                onUnauthenticated()
+                return@launch
+            }
+
+            val clientId = resolveDefaultWebClientId(context)
+            if (clientId == null) {
+                onUnauthenticated()
+                return@launch
+            }
+
+            val googleIdOption = GetGoogleIdOption.Builder()
+                .setFilterByAuthorizedAccounts(true)
+                .setServerClientId(clientId)
+                .setAutoSelectEnabled(true)
+                .build()
+            val request = GetCredentialRequest.Builder()
+                .addCredentialOption(googleIdOption)
+                .build()
+
             val activity = context as? Activity
             if (activity == null) {
                 onUnauthenticated()
@@ -258,7 +291,7 @@ fun attemptAutoSignIn(
             val cred = credentialManager.getCredential(activity, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                val authResult = Firebase.auth
+                val authResult = auth
                     .signInWithCredential(GoogleAuthProvider.getCredential(token, null))
                     .await()
                 TokenSessionManager.ensureFreshIdToken(authResult.user)
@@ -266,7 +299,9 @@ fun attemptAutoSignIn(
             } else {
                 onUnauthenticated()
             }
-        } catch (_: Exception) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
             onUnauthenticated()
         }
     }
@@ -274,12 +309,17 @@ fun attemptAutoSignIn(
 
 fun onGoogleSignInClicked(
     context: Context,
-    credentialManager: CredentialManager,
+    credentialManager: CredentialManager?,
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit,
     scope: CoroutineScope,
     onAuthCancelled: () -> Unit = {}
 ) {
+    val auth = FirebaseRuntime.authOrNull(context)
+    if (auth == null) {
+        onAuthError(cloudAuthUnavailableMessage())
+        return
+    }
     val activity = context as? Activity
     if (activity == null) {
         onAuthError(
@@ -292,7 +332,7 @@ fun onGoogleSignInClicked(
     }
 
     val clientId = resolveDefaultWebClientId(context)
-    if (clientId == null) {
+    if (clientId == null || credentialManager == null) {
         signInWithGoogleWebOAuth(
             context = activity,
             onAuthSuccess = onAuthSuccess,
@@ -328,7 +368,7 @@ fun onGoogleSignInClicked(
             val cred = credentialManager.getCredential(activity, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                val authResult = Firebase.auth
+                val authResult = auth
                     .signInWithCredential(GoogleAuthProvider.getCredential(token, null))
                     .await()
                 TokenSessionManager.ensureFreshIdToken(authResult.user)
@@ -368,15 +408,15 @@ fun onGoogleSignInClicked(
                     )
                 )
             }
-        } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
             if (env == MobileServicesEnvironment.MICROG) {
-                Log.w(TAG, "microG exception fallback to Web OAuth: ${e.message}", e)
+                Log.w(TAG, "microG exception fallback to Web OAuth: ${t.message}", t)
                 signInWithGoogleWebOAuth(activity, onAuthSuccess, onAuthError, scope, onAuthCancelled)
             } else {
-                Log.e(TAG, "Google Sign-In failed", e)
+                Log.e(TAG, "Google Sign-In failed", t)
                 onAuthError(
-                    e.localizedMessage ?: AppLanguagePrefs.pick(
+                    t.localizedMessage ?: AppLanguagePrefs.pick(
                         "Google эрхээр нэвтрэхэд алдаа гарлаа.",
                         "Failed to sign in with Google."
                     )
@@ -393,6 +433,11 @@ fun signInWithGoogleWebOAuth(
     scope: CoroutineScope? = null,
     onAuthCancelled: () -> Unit = {}
 ) {
+    val auth = FirebaseRuntime.authOrNull(context)
+    if (auth == null) {
+        onAuthError(cloudAuthUnavailableMessage())
+        return
+    }
     val activity = context as? Activity
     if (activity == null) {
         onAuthError(
@@ -403,12 +448,16 @@ fun signInWithGoogleWebOAuth(
         )
         return
     }
+    if (!FirebaseRuntime.hasBrowserForOAuth(context)) {
+        onAuthError(cloudAuthUnavailableMessage())
+        return
+    }
 
     val provider = OAuthProvider.newBuilder("google.com")
         .addCustomParameter("prompt", "select_account")
         .build()
 
-    val pendingTask = Firebase.auth.pendingAuthResult
+    val pendingTask = auth.pendingAuthResult
     if (pendingTask != null) {
         pendingTask
             .addOnSuccessListener { result ->
@@ -427,21 +476,25 @@ fun signInWithGoogleWebOAuth(
         return
     }
 
-    Firebase.auth
-        .startActivityForSignInWithProvider(activity, provider)
-        .addOnSuccessListener { result ->
-            if (scope != null) {
-                scope.launch {
-                    TokenSessionManager.ensureFreshIdToken(result.user)
+    try {
+        auth.startActivityForSignInWithProvider(activity, provider)
+            .addOnSuccessListener { result ->
+                if (scope != null) {
+                    scope.launch {
+                        TokenSessionManager.ensureFreshIdToken(result.user)
+                        onAuthSuccess()
+                    }
+                } else {
                     onAuthSuccess()
                 }
-            } else {
-                onAuthSuccess()
             }
-        }
-        .addOnFailureListener { e ->
-            handleWebOAuthFailure(e, onAuthError, onAuthCancelled)
-        }
+            .addOnFailureListener { e ->
+                handleWebOAuthFailure(e, onAuthError, onAuthCancelled)
+            }
+    } catch (t: Throwable) {
+        Log.e(TAG, "Unable to launch Google Web OAuth activity", t)
+        onAuthError(t.localizedMessage ?: cloudAuthUnavailableMessage())
+    }
 }
 
 private fun handleWebOAuthFailure(
@@ -470,25 +523,25 @@ private fun handleWebOAuthFailure(
 }
 
 fun signOutUser(
-    credentialManager: CredentialManager,
+    credentialManager: CredentialManager?,
     scope: CoroutineScope,
     onSignOutComplete: () -> Unit = {}
 ) {
     scope.launch {
         withContext(NonCancellable) {
             try {
-                credentialManager.clearCredentialState(ClearCredentialStateRequest())
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed to clear credential state: ${e.message}")
+                credentialManager?.clearCredentialState(ClearCredentialStateRequest())
+            } catch (t: Throwable) {
+                Log.w(TAG, "Failed to clear credential state: ${t.message}")
             }
             try {
                 if (facebookSdkReady || FacebookSdk.isInitialized()) {
                     LoginManager.getInstance().logOut()
                 }
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed to log out Facebook session: ${e.message}")
+            } catch (t: Throwable) {
+                Log.w(TAG, "Failed to log out Facebook session: ${t.message}")
             } finally {
-                Firebase.auth.signOut()
+                runCatching { FirebaseRuntime.authOrNull()?.signOut() }
                 onSignOutComplete()
             }
         }

@@ -95,7 +95,9 @@ fun AuthScreen(
     val context = LocalContext.current
     val uiLang = LocalAppLanguage.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val credentialManager = remember(context) {
+        runCatching { CredentialManager.create(context) }.getOrNull()
+    }
     var isFacebookSdkReady by remember { mutableStateOf(false) }
 
     var isGoogleLoading by remember { mutableStateOf(false) }
@@ -324,12 +326,29 @@ fun AuthScreen(
                         .fillMaxWidth()
                         .padding(bottom = 12.dp)
                 ) {
-                    Text(
-                        text = errorMessage ?: "",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.padding(12.dp)
-                    )
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = errorMessage ?: "",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                        TextButton(
+                            onClick = onContinueTrial,
+                            modifier = Modifier.align(Alignment.End)
+                        ) {
+                            Text(
+                                text = uiText(
+                                    "Бүртгэлгүй шууд орох →",
+                                    "Continue Without Account →"
+                                ),
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
                 }
             }
 
@@ -425,7 +444,8 @@ fun AuthScreen(
                                 isFacebookLoading = false
                                 errorMessage = msg
                             },
-                            scope = scope
+                            scope = scope,
+                            context = context
                         )
                     },
                     onCancelled = {

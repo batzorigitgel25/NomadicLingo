@@ -337,4 +337,10 @@ class ExampleUnitTest {
       )
     )
   }
+
+  @Test
+  fun firebaseRuntime_returnsNullSafelyWhenUninitialized() {
+    assertFalse(com.example.firebase.FirebaseRuntime.isInitialized())
+    assertNull(com.example.firebase.FirebaseRuntime.authOrNull())
+  }
 }

@@ -21,8 +21,9 @@ fun configureAppCheck(context: Context, intent: Intent?) {
         val env = detectMobileServicesEnvironment(context)
         Log.d(TAG, "Detected runtime environment: ${env.titleMn}")
 
-        if (FirebaseApp.getApps(context).isEmpty()) {
-            FirebaseApp.initializeApp(context)
+        if (!FirebaseRuntime.isInitialized(context)) {
+            Log.w(TAG, "FirebaseApp is not configured in this build; skipping App Check.")
+            return
         }
 
         if (BuildConfig.DEBUG) {
@@ -48,7 +49,12 @@ fun configureAppCheck(context: Context, intent: Intent?) {
             appCheck.setTokenAutoRefreshEnabled(true)
             Log.d(TAG, "DebugAppCheckProviderFactory installed with auto-refresh enabled.")
         } else {
-            val siteKey = context.getString(R.string.recaptcha_site_key)
+            val siteKeyRes = context.resources.getIdentifier(
+                "recaptcha_site_key",
+                "string",
+                context.packageName
+            )
+            val siteKey = if (siteKeyRes != 0) context.getString(siteKeyRes) else ""
             if (siteKey.isNotBlank()) {
                 val appCheck = FirebaseAppCheck.getInstance()
                 appCheck.installAppCheckProviderFactory(
@@ -60,7 +66,7 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                 Log.e(TAG, "recaptcha_site_key resource string is blank.")
             }
         }
-    } catch (e: Exception) {
-        Log.e(TAG, "Failed to initialize Firebase App Check", e)
+    } catch (t: Throwable) {
+        Log.e(TAG, "Failed to initialize Firebase App Check", t)
     }
 }

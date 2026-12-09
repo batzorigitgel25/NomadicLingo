@@ -1,6 +1,7 @@
 package com.example.data
 
 import android.util.Log
+import com.example.firebase.FirebaseRuntime
 import com.example.model.TargetLanguage
 import com.example.model.TutorMessageRecord
 import com.example.model.TutorScenario
@@ -123,6 +124,18 @@ class AiTutorRepository {
         userMessage: String,
         uiLang: AppUiLanguage = AppUiLanguage.MN
     ): Flow<TutorStreamEvent> = flow {
+        if (!FirebaseRuntime.isInitialized()) {
+            emit(
+                TutorStreamEvent.Error(
+                    if (uiLang == AppUiLanguage.EN) {
+                        "Cloud AI is unavailable in this build. Switching to Offline AI."
+                    } else {
+                        "Үүлэн AI энэ хувилбарт тохируулагдаагүй тул Офлайн AI горим ашиглана уу."
+                    }
+                )
+            )
+            return@flow
+        }
         try {
             val recentHistory = history.takeLast(40).map { record ->
                 content(if (record.role == "model") "model" else "user") {

@@ -11,10 +11,9 @@ import com.example.model.TargetLanguage
 import com.example.model.TutorMessageRecord
 import com.example.model.UserProfile
 import com.example.model.VocabProgress
+import com.example.firebase.FirebaseRuntime
 import com.google.android.gms.tasks.Task
-import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
@@ -36,7 +35,7 @@ import java.util.Locale
 
 class LearningRepository(
     private val db: FirebaseFirestore,
-    private val auth: FirebaseAuth = Firebase.auth,
+    private val auth: FirebaseAuth? = FirebaseRuntime.authOrNull(),
     private val isOnlineProvider: () -> Boolean = { true }
 ) : LearningDataSource {
     constructor(
@@ -44,11 +43,12 @@ class LearningRepository(
         isOnlineProvider: () -> Boolean = { true }
     ) : this(
         db = FirestoreProvider.getInstance(context),
+        auth = FirebaseRuntime.authOrNull(context),
         isOnlineProvider = isOnlineProvider
     )
 
     private fun requireVerifiedUserId(expectedUserId: String): String {
-        val uid = auth.currentUser?.uid
+        val uid = auth?.currentUser?.uid
             ?: throw IllegalStateException("Google эрхээр нэвтэрсэн байх шаардлагатай.")
         check(uid == expectedUserId) { "Хэрэглэгчийн бүртгэл өөрчлөгдсөн байна." }
         return uid
@@ -121,7 +121,7 @@ class LearningRepository(
                     .firstOrNull()
                 if (firestoreError == null && error is CancellationException) throw error
                 val exceptionToLog = firestoreError ?: (error as? Exception)
-                if (exceptionToLog != null && auth.currentUser?.uid == userId) {
+                if (exceptionToLog != null && auth?.currentUser?.uid == userId) {
                     handleFirestoreError(exceptionToLog, OperationType.GET, "users/$userId")
                 }
                 throw error
@@ -142,7 +142,7 @@ class LearningRepository(
                     .firstOrNull()
                 if (firestoreError == null && error is CancellationException) throw error
                 val exceptionToLog = firestoreError ?: (error as? Exception)
-                if (exceptionToLog != null && auth.currentUser?.uid == userId) {
+                if (exceptionToLog != null && auth?.currentUser?.uid == userId) {
                     handleFirestoreError(
                         exceptionToLog,
                         OperationType.LIST,
@@ -167,7 +167,7 @@ class LearningRepository(
                     .firstOrNull()
                 if (firestoreError == null && error is CancellationException) throw error
                 val exceptionToLog = firestoreError ?: (error as? Exception)
-                if (exceptionToLog != null && auth.currentUser?.uid == userId) {
+                if (exceptionToLog != null && auth?.currentUser?.uid == userId) {
                     handleFirestoreError(
                         exceptionToLog,
                         OperationType.LIST,
@@ -192,7 +192,7 @@ class LearningRepository(
                     .firstOrNull()
                 if (firestoreError == null && error is CancellationException) throw error
                 val exceptionToLog = firestoreError ?: (error as? Exception)
-                if (exceptionToLog != null && auth.currentUser?.uid == userId) {
+                if (exceptionToLog != null && auth?.currentUser?.uid == userId) {
                     handleFirestoreError(
                         exceptionToLog,
                         OperationType.LIST,
@@ -219,7 +219,7 @@ class LearningRepository(
                     .firstOrNull()
                 if (firestoreError == null && error is CancellationException) throw error
                 val exceptionToLog = firestoreError ?: (error as? Exception)
-                if (exceptionToLog != null && auth.currentUser?.uid == userId) {
+                if (exceptionToLog != null && auth?.currentUser?.uid == userId) {
                     handleFirestoreError(
                         exceptionToLog,
                         OperationType.LIST,
@@ -290,7 +290,7 @@ class LearningRepository(
                 }
                 awaitWriteOfflineSafe(docRef.update(updateMap))
             } else {
-                val safeName = auth.currentUser?.displayName?.trim()?.take(80)?.ifBlank { "Суралцагч" } ?: "Суралцагч"
+                val safeName = auth?.currentUser?.displayName?.trim()?.take(80)?.ifBlank { "Суралцагч" } ?: "Суралцагч"
                 awaitWriteOfflineSafe(
                     docRef.set(
                         mapOf(
@@ -470,7 +470,7 @@ class LearningRepository(
                     userRef.set(
                         mapOf(
                             "userId" to uid,
-                            "displayName" to (auth.currentUser?.displayName?.take(80)?.ifBlank { "Суралцагч" } ?: "Суралцагч"),
+                            "displayName" to (auth?.currentUser?.displayName?.take(80)?.ifBlank { "Суралцагч" } ?: "Суралцагч"),
                             "selectedLanguageCode" to safeLang,
                             "proficiencyLevel" to ProficiencyLevel.A1.code,
                             "onboardingCompleted" to true,

@@ -19,11 +19,17 @@ class LanguageSpeechManager(context: Context) {
     private var isTtsReady = false
 
     init {
-        tts = TextToSpeech(appContext) { status ->
-            isTtsReady = (status == TextToSpeech.SUCCESS)
-            if (!isTtsReady) {
-                Log.w(TAG, "TextToSpeech initialization failed with status=$status")
+        tts = try {
+            TextToSpeech(appContext) { status ->
+                isTtsReady = (status == TextToSpeech.SUCCESS)
+                if (!isTtsReady) {
+                    Log.w(TAG, "TextToSpeech initialization failed with status=$status")
+                }
             }
+        } catch (t: Throwable) {
+            Log.w(TAG, "TextToSpeech unavailable on this device: ${t.message}", t)
+            isTtsReady = false
+            null
         }
     }
 
@@ -43,29 +49,42 @@ class LanguageSpeechManager(context: Context) {
             )
             return
         }
-        val locale = language.toLocale()
-        val langResult = engine.setLanguage(locale)
-        if (langResult == TextToSpeech.LANG_MISSING_DATA || langResult == TextToSpeech.LANG_NOT_SUPPORTED) {
-            Log.w(TAG, "TTS language missing for ${locale.toLanguageTag()}, attempting base language")
-            val fallbackResult = engine.setLanguage(Locale.forLanguageTag(language.code))
-            if (fallbackResult == TextToSpeech.LANG_MISSING_DATA || fallbackResult == TextToSpeech.LANG_NOT_SUPPORTED) {
-                val langName = language.localizedName(AppLanguagePrefs.current.value)
-                onStatus(
-                    AppLanguagePrefs.pick(
-                        "$langName-ний дуут багц энэ төхөөрөмж дээр суугаагүй байна.",
-                        "Voice pack for $langName is not installed on this device."
+        try {
+            val locale = language.toLocale()
+            val langResult = engine.setLanguage(locale)
+            if (langResult == TextToSpeech.LANG_MISSING_DATA || langResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                Log.w(TAG, "TTS language missing for ${locale.toLanguageTag()}, attempting base language")
+                val fallbackResult = engine.setLanguage(Locale.forLanguageTag(language.code))
+                if (fallbackResult == TextToSpeech.LANG_MISSING_DATA || fallbackResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    val langName = language.localizedName(AppLanguagePrefs.current.value)
+                    onStatus(
+                        AppLanguagePrefs.pick(
+                            "$langName-ний дуут багц энэ төхөөрөмж дээр суугаагүй байна.",
+                            "Voice pack for $langName is not installed on this device."
+                        )
                     )
-                )
-                return
+                    return
+                }
             }
+            engine.setSpeechRate(if (slow) 0.72f else 0.95f)
+            engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "nomadic_${System.currentTimeMillis()}")
+            onStatus(null)
+        } catch (t: Throwable) {
+            Log.w(TAG, "TTS speak failed: ${t.message}", t)
+            onStatus(
+                AppLanguagePrefs.pick(
+                    "Төхөөрөмжийн дуу уншигч ажиллуулахад алдаа гарлаа.",
+                    "Unable to play device Text-to-Speech."
+                )
+            )
         }
-        engine.setSpeechRate(if (slow) 0.72f else 0.95f)
-        engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "nomadic_${System.currentTimeMillis()}")
-        onStatus(null)
     }
 
-    fun isSpeechRecognitionAvailable(): Boolean =
+    fun isSpeechRecognitionAvailable(): Boolean = try {
         SpeechRecognizer.isRecognitionAvailable(appContext)
+    } catch (_: Throwable) {
+        false
+    }
 
     fun startListening(
         language: TargetLanguage,
@@ -74,7 +93,7 @@ class LanguageSpeechManager(context: Context) {
         onResult: (String) -> Unit,
         onError: (String) -> Unit
     ): SpeechRecognizer? {
-        if (!SpeechRecognizer.isRecognitionAvailable(appContext)) {
+        if (!isSpeechRecognitionAvailable()) {
             onError(
                 AppLanguagePrefs.pick(
                     "Энэ төхөөрөмж эсвэл эмулятор дээр дуу таних үйлчилгээ идэвхгүй байна.",
@@ -84,7 +103,19 @@ class LanguageSpeechManager(context: Context) {
             return null
         }
 
-        val recognizer = SpeechRecognizer.createSpeechRecognizer(appContext)
+        val recognizer = try {
+            SpeechRecognizer.createSpeechRecognizer(appContext)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Failed to create speech recognizer: ${t.message}", t)
+            onError(
+                AppLanguagePrefs.pick(
+                    "Энэ төхөөрөмж дээр дуу таних үйлчилгээг ажиллуулах боломжгүй байна.",
+                    "Speech recognition could not be started on this device."
+                )
+            )
+            return null
+        }
+
         recognizer.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) {}
             override fun onBeginningOfSpeech() {}
@@ -160,10 +191,10 @@ class LanguageSpeechManager(context: Context) {
 
         try {
             recognizer.startListening(intent)
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to start speech recognizer", e)
-            onError(e.localizedMessage ?: "Микрофон асаахад алдаа гарлаа.")
-            recognizer.destroy()
+        } catch (t: Throwable) {
+            Log.e(TAG, "Failed to start speech recognizer", t)
+            onError(t.localizedMessage ?: "Микрофон асаахад алдаа гарлаа.")
+            runCatching { recognizer.destroy() }
             return null
         }
 
@@ -171,8 +202,10 @@ class LanguageSpeechManager(context: Context) {
     }
 
     fun release() {
-        tts?.stop()
-        tts?.shutdown()
+        runCatching {
+            tts?.stop()
+            tts?.shutdown()
+        }
         tts = null
     }
 

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="mn" data-theme="system">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#B83B28" />
+  <title>NomadicLingo — Хэл &amp; Математик</title>
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Left Navigation Rail (Tablet / Desktop) -->
+    <aside class="nav-rail" aria-label="Primary Navigation">
+      <div class="rail-brand">
+        <img src="./icon.svg" alt="NomadicLingo" class="brand-logo" />
+        <div class="rail-brand-text">
+          <span class="brand-name">NomadicLingo</span>
+          <span class="brand-tag" data-i18n="brandSub">Хэл &amp; Математик</span>
+        </div>
+      </div>
+      <nav class="rail-links" id="railNav"></nav>
+      <div class="rail-footer">
+        <div class="mini-goal-card" id="railGoalCard"></div>
+      </div>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="main-column">
+      <!-- Top App Bar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" id="subjectPickerBtn" class="subject-pill" aria-haspopup="dialog">
+            <span id="activeSubjectFlag" class="pill-flag">🇬🇧</span>
+            <span id="activeSubjectName" class="pill-name">Англи хэл</span>
+            <span class="pill-chevron">▾</span>
+          </button>
+        </div>
+
+        <div class="topbar-right">
+          <div class="stat-pill xp-pill" title="XP">
+            <span>⚡</span>
+            <strong id="headerXp">0</strong>
+            <span class="stat-unit">XP</span>
+          </div>
+          <div class="stat-pill streak-pill" title="Streak">
+            <span>🔥</span>
+            <strong id="headerStreak">1</strong>
+          </div>
+          <button type="button" id="settingsBtn" class="icon-btn" aria-label="Тохиргоо" title="Тохиргоо">
+            ⚙️
+          </button>
+        </div>
+      </header>
+
+      <!-- Active Banner for Newly Unlocked Badge -->
+      <div id="toastBanner" class="toast-banner hidden" role="status" aria-live="polite"></div>
+
+      <!-- Main Workspace -->
+      <main id="mainContent" class="main-content" tabindex="-1"></main>
+
+      <!-- Mobile Bottom Navigation -->
+      <nav class="bottom-nav" id="bottomNav" aria-label="Mobile Navigation"></nav>
+    </div>
+  </div>
+
+  <!-- Language & Math Subject Picker Modal -->
+  <div id="subjectModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h2 id="subjectModalTitle">Суралцах хэл ба хичээл сонгох</h2>
+        <button type="button" class="icon-btn" data-close-modal="subjectModal" aria-label="Close">✕</button>
+      </div>
+      <div id="subjectModalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="settingsModalTitle">Тохиргоо</h2>
+        <button type="button" class="icon-btn" data-close-modal="settingsModal" aria-label="Close">✕</button>
+      </div>
+      <div id="settingsModalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
