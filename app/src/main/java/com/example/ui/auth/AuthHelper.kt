@@ -1,5 +1,6 @@
 package com.example.ui.auth
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.util.Log
@@ -13,7 +14,6 @@ import androidx.credentials.exceptions.GetCredentialProviderConfigurationExcepti
 import androidx.credentials.exceptions.GetCredentialUnsupportedException
 import androidx.credentials.exceptions.NoCredentialException
 import com.example.BuildConfig
-import com.example.R
 import com.example.firebase.MobileServicesEnvironment
 import com.example.firebase.TokenSessionManager
 import com.example.firebase.detectMobileServicesEnvironment
@@ -43,6 +43,13 @@ private const val TAG = "Auth"
 
 @Volatile
 private var facebookSdkReady = false
+
+@SuppressLint("DiscouragedApi")
+private fun resolveDefaultWebClientId(context: Context): String? {
+    val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
+    if (resId == 0) return null
+    return runCatching { context.getString(resId) }.getOrNull()?.takeIf { it.isNotBlank() }
+}
 
 fun isFacebookLoginConfigured(): Boolean {
     val appId = BuildConfig.FACEBOOK_APP_ID.trim()
@@ -227,9 +234,8 @@ fun attemptAutoSignIn(
             return@launch
         }
 
-        val clientId = try {
-            context.getString(R.string.default_web_client_id)
-        } catch (_: Exception) {
+        val clientId = resolveDefaultWebClientId(context)
+        if (clientId == null) {
             onUnauthenticated()
             return@launch
         }
@@ -285,9 +291,8 @@ fun onGoogleSignInClicked(
         return
     }
 
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
+    val clientId = resolveDefaultWebClientId(context)
+    if (clientId == null) {
         signInWithGoogleWebOAuth(
             context = activity,
             onAuthSuccess = onAuthSuccess,
