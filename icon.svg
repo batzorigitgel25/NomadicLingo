@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="NomadicLingo">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#B83B28" />
+      <stop offset="55%" stop-color="#8F281A" />
+      <stop offset="100%" stop-color="#3A1C15" />
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F7C97E" />
+      <stop offset="100%" stop-color="#D98A2B" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bgGrad)" />
+  <circle cx="256" cy="256" r="196" fill="none" stroke="url(#goldGrad)" stroke-width="10" opacity="0.5" />
+  <!-- Soyombo-inspired sun & flame crest + book/speech arc -->
+  <circle cx="256" cy="148" r="34" fill="url(#goldGrad)" />
+  <path d="M256 78 C272 104 282 114 256 126 C230 114 240 104 256 78 Z" fill="#FAF6F0" />
+  <path d="M132 232 C132 204 156 190 184 198 L244 218 L244 366 L176 344 C150 336 132 316 132 288 Z" fill="#FAF6F0" opacity="0.96" />
+  <path d="M380 232 C380 204 356 190 328 198 L268 218 L268 366 L336 344 C362 336 380 316 380 288 Z" fill="url(#goldGrad)" opacity="0.96" />
+  <path d="M196 392 Q256 426 316 392" fill="none" stroke="#68C49F" stroke-width="14" stroke-linecap="round" />
+</svg>
