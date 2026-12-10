@@ -52,10 +52,39 @@ jobs:
           path: app/build/outputs/apk/beta/app-beta.apk
           if-no-files-found: error
 
-      - name: Publish Beta APK Release
+      - name: Prepare Beta Release Metadata
+        id: meta
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          BASE_TAG="v1.0.0-beta.${{ github.run_number }}"
+          TAG="$BASE_TAG"
+          if gh release view "$TAG" >/dev/null 2>&1 || git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
+            SHORT_SHA="${GITHUB_SHA::7}"
+            TAG="${BASE_TAG}-${SHORT_SHA}-a${{ github.run_attempt }}"
+          fi
+          APK_PATH="app/build/outputs/apk/beta/NomadicLingo-${TAG}.apk"
+          cp app/build/outputs/apk/beta/app-beta.apk "$APK_PATH"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "apk_path=${APK_PATH}" >> "$GITHUB_OUTPUT"
+
+      - name: Create Draft Beta Release
+        id: draft_release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0-beta.1
-          name: NomadicLingo v1.0.0-beta.1
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: NomadicLingo ${{ steps.meta.outputs.tag }}
+          draft: true
           prerelease: true
-          files: app/build/outputs/apk/beta/app-beta.apk
+          generate_release_notes: true
+          files: ${{ steps.meta.outputs.apk_path }}
+
+      - name: Publish Beta Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api \
+            --method PATCH \
+            "/repos/${{ github.repository }}/releases/${{ steps.draft_release.outputs.id }}" \
+            -F draft=false \
+            -F prerelease=true
