@@ -68,6 +68,7 @@ import androidx.credentials.CredentialManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.example.R
+import com.example.firebase.detectMobileServicesEnvironment
 import com.example.model.TargetLanguage
 import com.example.ui.components.AlkhanKheeDivider
 import com.example.ui.i18n.AppLanguagePrefs
@@ -97,6 +98,9 @@ fun AuthScreen(
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) {
         runCatching { CredentialManager.create(context) }.getOrNull()
+    }
+    val serviceEnv = remember(context) {
+        detectMobileServicesEnvironment(context)
     }
     var isFacebookSdkReady by remember { mutableStateOf(false) }
 
@@ -532,6 +536,21 @@ fun AuthScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = RoundedCornerShape(50),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Text(
+                    text = serviceEnv.statusBadge(uiLang == com.example.ui.i18n.AppUiLanguage.EN),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                 )
             }
         }

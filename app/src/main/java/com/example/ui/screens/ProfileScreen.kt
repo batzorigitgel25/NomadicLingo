@@ -80,6 +80,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.AchievementCatalog
 import com.example.data.EvaluatedBadge
 import com.example.data.WorldLanguagesCatalog
+import com.example.firebase.detectMobileServicesEnvironment
 import com.example.model.LanguageProgress
 import com.example.model.ProficiencyLevel
 import com.example.model.TargetLanguage
@@ -872,6 +873,41 @@ private fun ProfileSettingsSheet(
                                 color = MaterialTheme.colorScheme.error
                             )
                         }
+                    }
+                }
+            }
+
+            run {
+                val settingsCtx = LocalContext.current
+                val serviceEnv = remember(settingsCtx) {
+                    detectMobileServicesEnvironment(settingsCtx)
+                }
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_services_status")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = uiText("Үйлчилгээний орчин", "Services Runtime"),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = serviceEnv.statusBadge(uiLang == AppUiLanguage.EN),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.tertiary
+                        )
                     }
                 }
             }

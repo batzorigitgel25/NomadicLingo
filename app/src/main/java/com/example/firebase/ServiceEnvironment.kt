@@ -1,6 +1,7 @@
 package com.example.firebase
 
 import android.content.Context
+import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import com.google.android.gms.common.ConnectionResult
@@ -21,44 +22,54 @@ enum class MobileServicesEnvironment(
     MICROG(
         titleMn = "microG Services",
         titleEn = "microG Services",
-        statusBadgeMn = "microG орчин дэмжигдсэн",
-        statusBadgeEn = "microG supported"
+        statusBadgeMn = "microG Services дэмжигдсэн",
+        statusBadgeEn = "microG Services active"
     ),
     WEB_OAUTH_FALLBACK(
         titleMn = "GMS-гүй / Вэб OAuth",
         titleEn = "Web OAuth Fallback",
-        statusBadgeMn = "Вэб OAuth горим бэлэн",
-        statusBadgeEn = "Web OAuth mode ready"
+        statusBadgeMn = "Шууд / Вэб горим бэлэн",
+        statusBadgeEn = "Direct / Web mode ready"
     );
 
     fun statusBadge(isEnglish: Boolean): String = if (isEnglish) statusBadgeEn else statusBadgeMn
 }
 
 fun detectMobileServicesEnvironment(context: Context): MobileServicesEnvironment {
-    val pm = context.packageManager
+    return try {
+        val pm = context.packageManager
 
-    val gmsInfo = getApplicationInfoCompat(pm, "com.google.android.gms")
-    val hasMicrogLabel = gmsInfo
-        ?.loadLabel(pm)
-        ?.toString()
-        ?.contains("microg", ignoreCase = true) == true
-    val hasMicrogCompanion = isPackageInstalled(pm, "org.microg.gms.droidguard") ||
-        isPackageInstalled(pm, "org.microg.gms") ||
-        isPackageInstalled(pm, "com.mgoogle.android.gms")
+        val gmsInfo = getApplicationInfoCompat(pm, "com.google.android.gms")
+        val gmsPkgInfo = getPackageInfoCompat(pm, "com.google.android.gms")
+        val hasMicrogLabel = gmsInfo
+            ?.loadLabel(pm)
+            ?.toString()
+            ?.contains("microg", ignoreCase = true) == true
+        val hasMicrogVersion = gmsPkgInfo?.versionName
+            ?.contains("microg", ignoreCase = true) == true
+        val hasMicrogCompanion = isPackageInstalled(pm, "org.microg.gms.droidguard") ||
+            isPackageInstalled(pm, "org.microg.gms") ||
+            isPackageInstalled(pm, "com.mgoogle.android.gms") ||
+            isPackageInstalled(pm, "app.revanced.android.gms")
 
-    if (hasMicrogLabel || hasMicrogCompanion) {
-        return MobileServicesEnvironment.MICROG
-    }
+        if (hasMicrogLabel || hasMicrogVersion || hasMicrogCompanion) {
+            return MobileServicesEnvironment.MICROG
+        }
 
-    val gmsStatus = try {
-        GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context)
+        val gmsStatus = try {
+            GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context)
+        } catch (_: Throwable) {
+            ConnectionResult.SERVICE_MISSING
+        }
+
+        if ((gmsStatus == ConnectionResult.SUCCESS || gmsStatus == ConnectionResult.SERVICE_VERSION_UPDATE_REQUIRED) &&
+            gmsInfo != null
+        ) {
+            MobileServicesEnvironment.GOOGLE_PLAY_SERVICES
+        } else {
+            MobileServicesEnvironment.WEB_OAUTH_FALLBACK
+        }
     } catch (_: Throwable) {
-        ConnectionResult.SERVICE_MISSING
-    }
-
-    return if (gmsStatus == ConnectionResult.SUCCESS && gmsInfo != null) {
-        MobileServicesEnvironment.GOOGLE_PLAY_SERVICES
-    } else {
         MobileServicesEnvironment.WEB_OAUTH_FALLBACK
     }
 }
@@ -73,6 +84,17 @@ private fun getApplicationInfoCompat(pm: PackageManager, packageName: String) = 
     } else {
         pm.getApplicationInfo(packageName, 0)
     }
-} catch (_: Exception) {
+} catch (_: Throwable) {
+    null
+}
+
+@Suppress("DEPRECATION")
+private fun getPackageInfoCompat(pm: PackageManager, packageName: String): PackageInfo? = try {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        pm.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
+    } else {
+        pm.getPackageInfo(packageName, 0)
+    }
+} catch (_: Throwable) {
     null
 }

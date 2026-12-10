@@ -39,16 +39,17 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-      - name: Build Debug APK
+      - name: Build Shrunk Beta APK
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleDebug --no-daemon
+          ./gradlew :app:assembleBeta --no-daemon
+          ls -lh app/build/outputs/apk/beta/app-beta.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: NomadicLingo-beta-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/beta/app-beta.apk
           if-no-files-found: error
 
       - name: Publish Beta APK Release
@@ -57,4 +58,4 @@ jobs:
           tag_name: v1.0.0-beta.1
           name: NomadicLingo v1.0.0-beta.1
           prerelease: true
-          files: app/build/outputs/apk/debug/app-debug.apk
+          files: app/build/outputs/apk/beta/app-beta.apk

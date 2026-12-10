@@ -364,24 +364,50 @@ fun onGoogleSignInClicked(
             .addCredentialOption(signInOption)
             .build()
 
+        suspend fun signInWithGoogleIdToken(token: String) {
+            val authResult = auth
+                .signInWithCredential(GoogleAuthProvider.getCredential(token, null))
+                .await()
+            TokenSessionManager.ensureFreshIdToken(authResult.user)
+            onAuthSuccess()
+        }
+
+        suspend fun tryGoogleIdFallback(): Boolean {
+            return try {
+                val googleIdOpt = GetGoogleIdOption.Builder()
+                    .setFilterByAuthorizedAccounts(false)
+                    .setServerClientId(clientId)
+                    .setAutoSelectEnabled(false)
+                    .build()
+                val fallbackReq = GetCredentialRequest.Builder()
+                    .addCredentialOption(googleIdOpt)
+                    .build()
+                val cred = credentialManager.getCredential(activity, fallbackReq).credential
+                if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                    val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
+                    signInWithGoogleIdToken(token)
+                    true
+                } else {
+                    false
+                }
+            } catch (c: GetCredentialCancellationException) {
+                throw c
+            } catch (c: CancellationException) {
+                throw c
+            } catch (_: Throwable) {
+                false
+            }
+        }
+
         try {
             val cred = credentialManager.getCredential(activity, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                val authResult = auth
-                    .signInWithCredential(GoogleAuthProvider.getCredential(token, null))
-                    .await()
-                TokenSessionManager.ensureFreshIdToken(authResult.user)
-                onAuthSuccess()
-            } else if (env == MobileServicesEnvironment.MICROG) {
-                signInWithGoogleWebOAuth(activity, onAuthSuccess, onAuthError, scope, onAuthCancelled)
+                signInWithGoogleIdToken(token)
+            } else if (tryGoogleIdFallback()) {
+                return@launch
             } else {
-                onAuthError(
-                    AppLanguagePrefs.pick(
-                        "Тохирохгүй нэвтрэх өгөгдөл ирлээ.",
-                        "Received incompatible sign-in credential."
-                    )
-                )
+                signInWithGoogleWebOAuth(activity, onAuthSuccess, onAuthError, scope, onAuthCancelled)
             }
         } catch (e: GetCredentialCancellationException) {
             Log.w(TAG, "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
@@ -393,11 +419,14 @@ fun onGoogleSignInClicked(
             Log.w(TAG, "Credential Manager unsupported on device (falling back to Web OAuth)", e)
             signInWithGoogleWebOAuth(activity, onAuthSuccess, onAuthError, scope, onAuthCancelled)
         } catch (e: NoCredentialException) {
-            Log.w(TAG, "No credentials surfaced by provider (falling back to Web OAuth)", e)
-            signInWithGoogleWebOAuth(activity, onAuthSuccess, onAuthError, scope, onAuthCancelled)
+            Log.w(TAG, "No credentials surfaced by provider (trying GetGoogleIdOption / Web OAuth)", e)
+            val fallbackOk = tryGoogleIdFallback()
+            if (!fallbackOk) {
+                signInWithGoogleWebOAuth(activity, onAuthSuccess, onAuthError, scope, onAuthCancelled)
+            }
         } catch (e: GetCredentialException) {
-            if (env == MobileServicesEnvironment.MICROG) {
-                Log.w(TAG, "microG Credential Manager fallback to Web OAuth: ${e.message}", e)
+            if (env == MobileServicesEnvironment.MICROG || FirebaseRuntime.hasBrowserForOAuth(activity)) {
+                Log.w(TAG, "Credential Manager fallback to Web OAuth (${env.name}): ${e.message}", e)
                 signInWithGoogleWebOAuth(activity, onAuthSuccess, onAuthError, scope, onAuthCancelled)
             } else {
                 Log.e(TAG, "Google Sign-In failed", e)
@@ -410,8 +439,8 @@ fun onGoogleSignInClicked(
             }
         } catch (t: Throwable) {
             if (t is CancellationException) throw t
-            if (env == MobileServicesEnvironment.MICROG) {
-                Log.w(TAG, "microG exception fallback to Web OAuth: ${t.message}", t)
+            if (env == MobileServicesEnvironment.MICROG || FirebaseRuntime.hasBrowserForOAuth(activity)) {
+                Log.w(TAG, "Sign-in exception fallback to Web OAuth (${env.name}): ${t.message}", t)
                 signInWithGoogleWebOAuth(activity, onAuthSuccess, onAuthError, scope, onAuthCancelled)
             } else {
                 Log.e(TAG, "Google Sign-In failed", t)
