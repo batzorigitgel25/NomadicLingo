@@ -1,8 +1,8 @@
 package com.example.firebase
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.util.Log
+import com.example.R
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreSettings
 import com.google.firebase.firestore.PersistentCacheSettings
@@ -13,15 +13,10 @@ object FirestoreProvider {
     @Volatile
     private var configured = false
 
-    @SuppressLint("DiscouragedApi")
     private fun resolveDatabaseId(appContext: Context): String {
-        val resId = appContext.resources.getIdentifier(
-            "firestore_database_id",
-            "string",
-            appContext.packageName
-        )
-        if (resId == 0) return "(default)"
-        return runCatching { appContext.getString(resId) }.getOrNull()?.takeIf { it.isNotBlank() }
+        return runCatching { appContext.getString(R.string.firestore_database_id) }
+            .getOrNull()
+            ?.takeIf { it.isNotBlank() }
             ?: "(default)"
     }
 

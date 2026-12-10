@@ -49,12 +49,10 @@ fun configureAppCheck(context: Context, intent: Intent?) {
             appCheck.setTokenAutoRefreshEnabled(true)
             Log.d(TAG, "DebugAppCheckProviderFactory installed with auto-refresh enabled.")
         } else {
-            val siteKeyRes = context.resources.getIdentifier(
-                "recaptcha_site_key",
-                "string",
-                context.packageName
-            )
-            val siteKey = if (siteKeyRes != 0) context.getString(siteKeyRes) else ""
+            val siteKey = runCatching { context.getString(R.string.recaptcha_site_key) }
+                .getOrNull()
+                ?.trim()
+                .orEmpty()
             if (siteKey.isNotBlank()) {
                 val appCheck = FirebaseAppCheck.getInstance()
                 appCheck.installAppCheckProviderFactory(

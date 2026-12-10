@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -329,16 +330,19 @@ fun AuthScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 12.dp)
+                        .testTag("auth_error_banner")
                 ) {
                     Column(
                         modifier = Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            text = errorMessage ?: "",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onErrorContainer
-                        )
+                        SelectionContainer {
+                            Text(
+                                text = errorMessage ?: "",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
                         TextButton(
                             onClick = onContinueTrial,
                             modifier = Modifier.align(Alignment.End)
@@ -371,10 +375,7 @@ fun AuthScreen(
                             isGoogleLoading = false
                             errorMessage = msg
                         },
-                        scope = scope,
-                        onAuthCancelled = {
-                            isGoogleLoading = false
-                        }
+                        scope = scope
                     )
                 },
                 enabled = !anyLoading,
@@ -477,10 +478,7 @@ fun AuthScreen(
                                 isFacebookLoading = false
                                 errorMessage = msg
                             },
-                            scope = scope,
-                            onAuthCancelled = {
-                                isFacebookLoading = false
-                            }
+                            scope = scope
                         )
                     }
                 )
@@ -506,8 +504,8 @@ fun AuthScreen(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = uiText(
-                        "Туршилтаар оролдож үзэх",
-                        "Try It Out"
+                        "Бүртгэлгүй шууд орох",
+                        "Continue Without Account"
                     ),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold
@@ -530,8 +528,8 @@ fun AuthScreen(
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = uiText(
-                        "Таны ахиц, XP оноо болон цээжилсэн үгс үүлэн санд найдвартай хадгалагдана.",
-                        "Your progress, XP, and mastered words sync securely to the cloud."
+                        "Нэвтрэх нь сонголттой: бүртгэлгүй орвол ахиц тань төхөөрөмжид хадгалагдана, Google эрхээр орвол үүлэн санд синк хийнэ.",
+                        "Sign-in is optional: guest progress is saved locally on your device, or sign in with Google to sync to the cloud."
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

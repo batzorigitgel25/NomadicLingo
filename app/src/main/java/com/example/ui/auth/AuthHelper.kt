@@ -18,7 +18,6 @@ import com.example.firebase.FirebaseRuntime
 import com.example.firebase.MobileServicesEnvironment
 import com.example.firebase.TokenSessionManager
 import com.example.firebase.detectMobileServicesEnvironment
-import com.example.ui.i18n.AppLanguagePrefs
 import com.facebook.FacebookSdk
 import com.facebook.login.LoginManager
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
@@ -26,13 +25,12 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.auth.FacebookAuthProvider
-import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseAuthUserCollisionException
-import com.google.firebase.auth.FirebaseAuthWebException
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.OAuthProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
@@ -44,10 +42,46 @@ private const val TAG = "Auth"
 private var facebookSdkReady = false
 
 @SuppressLint("DiscouragedApi")
-private fun resolveDefaultWebClientId(context: Context): String? {
-    val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
-    if (resId == 0) return null
-    return runCatching { context.getString(resId) }.getOrNull()?.takeIf { it.isNotBlank() }
+private fun resolveDefaultWebClientIdResult(context: Context): Result<String> {
+    return try {
+        val resId = context.resources.getIdentifier(
+            "default_web_client_id",
+            "string",
+            context.packageName
+        )
+        if (resId == 0) {
+            return Result.failure(
+                IllegalStateException(
+                    "default_web_client_id resource not found (google-services.json missing or Web OAuth client not configured)."
+                )
+            )
+        }
+        val value = context.getString(resId).trim()
+        if (value.isBlank()) {
+            Result.failure(
+                IllegalStateException("default_web_client_id is blank in APK resources.")
+            )
+        } else {
+            Result.success(value)
+        }
+    } catch (t: Throwable) {
+        Result.failure(t)
+    }
+}
+
+private fun formatAuthInitDiagnostic(context: Context?): String {
+    val err = FirebaseRuntime.lastInitError
+    val configSummary = context?.let { FirebaseRuntime.diagnoseFirebaseConfig(it) }
+    return buildString {
+        if (err != null) {
+            append(FirebaseRuntime.formatThrowable(err))
+        } else {
+            append("java.lang.IllegalStateException: FirebaseAuth instance is null.")
+        }
+        if (!configSummary.isNullOrBlank()) {
+            append("\n").append(configSummary)
+        }
+    }
 }
 
 fun isFacebookLoginConfigured(): Boolean {
@@ -78,11 +112,6 @@ fun ensureFacebookSdkInitialized(context: Context): Boolean {
     }
 }
 
-private fun cloudAuthUnavailableMessage(): String = AppLanguagePrefs.pick(
-    "Үүлэн бүртгэл энэ хувилбар эсвэл төхөөрөмж дээр идэвхгүй байна. \"Туршилтаар оролдож үзэх\" товчоор шууд ашиглаарай.",
-    "Cloud sign-in is unavailable in this build or device. Tap \"Try It Out\" to use the app immediately."
-)
-
 fun signInWithFacebookToken(
     accessTokenString: String,
     onAuthSuccess: () -> Unit,
@@ -92,7 +121,7 @@ fun signInWithFacebookToken(
 ) {
     val auth = FirebaseRuntime.authOrNull(context)
     if (auth == null) {
-        onAuthError(cloudAuthUnavailableMessage())
+        onAuthError(formatAuthInitDiagnostic(context))
         return
     }
     scope.launch {
@@ -105,20 +134,10 @@ fun signInWithFacebookToken(
             throw e
         } catch (e: FirebaseAuthUserCollisionException) {
             Log.w(TAG, "Facebook account collision with existing provider", e)
-            onAuthError(
-                AppLanguagePrefs.pick(
-                    "Энэ имэйл хаяг өөр нэвтрэх аргаар (жишээ нь Google) аль хэдийн бүртгэгдсэн байна. Өмнөх эрхээрээ нэвтэрнэ үү.",
-                    "This email is already linked to another sign-in method (such as Google). Please sign in with that method."
-                )
-            )
+            onAuthError(FirebaseRuntime.formatThrowable(e))
         } catch (t: Throwable) {
             Log.e(TAG, "Facebook Firebase sign-in failed", t)
-            onAuthError(
-                t.localizedMessage ?: AppLanguagePrefs.pick(
-                    "Facebook эрхээр нэвтрэхэд алдаа гарлаа.",
-                    "Failed to sign in with Facebook."
-                )
-            )
+            onAuthError(FirebaseRuntime.formatThrowable(t))
         }
     }
 }
@@ -127,26 +146,16 @@ fun signInWithFacebookWebOAuth(
     context: Context,
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit,
-    scope: CoroutineScope,
-    onAuthCancelled: () -> Unit = {}
+    scope: CoroutineScope
 ) {
     val auth = FirebaseRuntime.authOrNull(context)
     if (auth == null) {
-        onAuthError(cloudAuthUnavailableMessage())
+        onAuthError(formatAuthInitDiagnostic(context))
         return
     }
     val activity = context as? Activity
     if (activity == null) {
-        onAuthError(
-            AppLanguagePrefs.pick(
-                "Facebook нэвтрэлтийн цонх нээх боломжгүй байна.",
-                "Unable to open Facebook sign-in window."
-            )
-        )
-        return
-    }
-    if (!FirebaseRuntime.hasBrowserForOAuth(context)) {
-        onAuthError(cloudAuthUnavailableMessage())
+        onAuthError("java.lang.IllegalStateException: Context is not an Activity; cannot launch Facebook Web OAuth.")
         return
     }
 
@@ -164,7 +173,8 @@ fun signInWithFacebookWebOAuth(
                 }
             }
             .addOnFailureListener { e ->
-                handleFacebookWebOAuthFailure(e, onAuthError, onAuthCancelled)
+                Log.e(TAG, "Facebook Web OAuth pending result failed", e)
+                onAuthError(FirebaseRuntime.formatThrowable(e))
             }
         return
     }
@@ -178,54 +188,12 @@ fun signInWithFacebookWebOAuth(
                 }
             }
             .addOnFailureListener { e ->
-                handleFacebookWebOAuthFailure(e, onAuthError, onAuthCancelled)
+                Log.e(TAG, "Facebook Web OAuth failed", e)
+                onAuthError(FirebaseRuntime.formatThrowable(e))
             }
     } catch (t: Throwable) {
         Log.e(TAG, "Unable to launch Facebook Web OAuth activity", t)
-        onAuthError(t.localizedMessage ?: cloudAuthUnavailableMessage())
-    }
-}
-
-private fun handleFacebookWebOAuthFailure(
-    e: Exception,
-    onAuthError: (String) -> Unit,
-    onAuthCancelled: () -> Unit
-) {
-    val errorCode = (e as? FirebaseAuthException)?.errorCode
-    val msg = e.localizedMessage.orEmpty()
-    when {
-        e is FirebaseAuthUserCollisionException -> {
-            onAuthError(
-                AppLanguagePrefs.pick(
-                    "Энэ имэйл хаяг өөр нэвтрэх аргаар (жишээ нь Google) аль хэдийн бүртгэгдсэн байна. Өмнөх эрхээрээ нэвтэрнэ үү.",
-                    "This email is already linked to another sign-in method (such as Google). Please sign in with that method."
-                )
-            )
-        }
-        errorCode == "ERROR_OPERATION_NOT_ALLOWED" -> {
-            onAuthError(
-                AppLanguagePrefs.pick(
-                    "Firebase Console дээр Facebook нэвтрэлт хараахан идэвхжүүлээгүй байна. Google эрхээрээ шууд нэвтэрч болно.",
-                    "Facebook login is not enabled in Firebase Console yet. You can sign in directly with Google."
-                )
-            )
-        }
-        (e is FirebaseAuthWebException && errorCode == "ERROR_WEB_CONTEXT_CANCELED") ||
-            errorCode == "ERROR_WEB_CONTEXT_CANCELED" ||
-            msg.contains("canceled", ignoreCase = true) ||
-            msg.contains("cancelled", ignoreCase = true) -> {
-            Log.w(TAG, "Facebook Web OAuth cancelled by user: $msg", e)
-            onAuthCancelled()
-        }
-        else -> {
-            Log.e(TAG, "Facebook Web OAuth failed", e)
-            onAuthError(
-                e.localizedMessage ?: AppLanguagePrefs.pick(
-                    "Facebook-ээр нэвтрэхэд алдаа гарлаа.",
-                    "Failed to sign in with Facebook."
-                )
-            )
-        }
+        onAuthError(FirebaseRuntime.formatThrowable(t))
     }
 }
 
@@ -268,7 +236,7 @@ fun attemptAutoSignIn(
                 return@launch
             }
 
-            val clientId = resolveDefaultWebClientId(context)
+            val clientId = resolveDefaultWebClientIdResult(context).getOrNull()
             if (clientId == null) {
                 onUnauthenticated()
                 return@launch
@@ -312,49 +280,52 @@ fun onGoogleSignInClicked(
     credentialManager: CredentialManager?,
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit,
-    scope: CoroutineScope,
-    onAuthCancelled: () -> Unit = {}
+    scope: CoroutineScope
 ) {
     val auth = FirebaseRuntime.authOrNull(context)
     if (auth == null) {
-        onAuthError(cloudAuthUnavailableMessage())
+        onAuthError(formatAuthInitDiagnostic(context))
         return
     }
     val activity = context as? Activity
     if (activity == null) {
-        onAuthError(
-            AppLanguagePrefs.pick(
-                "Нэвтрэх цонх нээх боломжгүй байна.",
-                "Unable to open sign-in window."
-            )
-        )
+        onAuthError("java.lang.IllegalStateException: Context is not an Activity; cannot start Google Sign-In.")
         return
     }
 
-    val clientId = resolveDefaultWebClientId(context)
-    if (clientId == null || credentialManager == null) {
+    val clientIdResult = resolveDefaultWebClientIdResult(context)
+    val clientId = clientIdResult.getOrNull()
+    if (clientId == null) {
+        val configErr = clientIdResult.exceptionOrNull()?.let { FirebaseRuntime.formatThrowable(it) }
+            ?: "Missing R.string.default_web_client_id"
+        Log.e(TAG, "default_web_client_id missing: $configErr")
+        onAuthError("$configErr\n${FirebaseRuntime.diagnoseFirebaseConfig(context)}")
+        return
+    }
+
+    if (credentialManager == null) {
         signInWithGoogleWebOAuth(
             context = activity,
             onAuthSuccess = onAuthSuccess,
-            onAuthError = onAuthError,
-            scope = scope,
-            onAuthCancelled = onAuthCancelled
+            onAuthError = { webErr ->
+                onAuthError("CredentialManager unavailable.\nWeb OAuth: $webErr")
+            },
+            scope = scope
         )
         return
     }
 
     scope.launch {
-        val env = withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val env = withContext(Dispatchers.IO) {
             detectMobileServicesEnvironment(context)
         }
         if (env == MobileServicesEnvironment.WEB_OAUTH_FALLBACK) {
-            Log.i(TAG, "No Play Services/microG provider detected; launching Google Web OAuth inside Google Sign-In.")
+            Log.i(TAG, "No Play Services/microG provider detected; launching Google Web OAuth.")
             signInWithGoogleWebOAuth(
                 context = activity,
                 onAuthSuccess = onAuthSuccess,
                 onAuthError = onAuthError,
-                scope = scope,
-                onAuthCancelled = onAuthCancelled
+                scope = scope
             )
             return@launch
         }
@@ -372,7 +343,7 @@ fun onGoogleSignInClicked(
             onAuthSuccess()
         }
 
-        suspend fun tryGoogleIdFallback(): Boolean {
+        suspend fun tryGoogleIdFallback(): Result<Unit> {
             return try {
                 val googleIdOpt = GetGoogleIdOption.Builder()
                     .setFilterByAuthorizedAccounts(false)
@@ -386,17 +357,31 @@ fun onGoogleSignInClicked(
                 if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                     val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
                     signInWithGoogleIdToken(token)
-                    true
+                    Result.success(Unit)
                 } else {
-                    false
+                    Result.failure(
+                        IllegalStateException("Unexpected credential type: ${cred::class.java.name} (${cred.type})")
+                    )
                 }
-            } catch (c: GetCredentialCancellationException) {
-                throw c
             } catch (c: CancellationException) {
                 throw c
-            } catch (_: Throwable) {
-                false
+            } catch (t: Throwable) {
+                Result.failure(t)
             }
+        }
+
+        fun fallbackToWebOAuthOrReport(primaryError: Throwable) {
+            val primaryText = FirebaseRuntime.formatThrowable(primaryError)
+            signInWithGoogleWebOAuth(
+                context = activity,
+                onAuthSuccess = onAuthSuccess,
+                onAuthError = { webError ->
+                    onAuthError(
+                        "Primary (${env.titleEn}): $primaryText\n\nWeb OAuth fallback: $webError"
+                    )
+                },
+                scope = scope
+            )
         }
 
         try {
@@ -404,53 +389,36 @@ fun onGoogleSignInClicked(
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
                 signInWithGoogleIdToken(token)
-            } else if (tryGoogleIdFallback()) {
-                return@launch
             } else {
-                signInWithGoogleWebOAuth(activity, onAuthSuccess, onAuthError, scope, onAuthCancelled)
+                val fallback = tryGoogleIdFallback()
+                if (fallback.isFailure) {
+                    val err = fallback.exceptionOrNull()
+                        ?: IllegalStateException("Unexpected credential type: ${cred::class.java.name}")
+                    fallbackToWebOAuthOrReport(err)
+                }
             }
         } catch (e: GetCredentialCancellationException) {
             Log.w(TAG, "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
-            onAuthCancelled()
+            onAuthError(FirebaseRuntime.formatThrowable(e))
         } catch (e: GetCredentialProviderConfigurationException) {
             Log.w(TAG, "Credential Manager provider unavailable (falling back to Web OAuth)", e)
-            signInWithGoogleWebOAuth(activity, onAuthSuccess, onAuthError, scope, onAuthCancelled)
+            fallbackToWebOAuthOrReport(e)
         } catch (e: GetCredentialUnsupportedException) {
             Log.w(TAG, "Credential Manager unsupported on device (falling back to Web OAuth)", e)
-            signInWithGoogleWebOAuth(activity, onAuthSuccess, onAuthError, scope, onAuthCancelled)
+            fallbackToWebOAuthOrReport(e)
         } catch (e: NoCredentialException) {
             Log.w(TAG, "No credentials surfaced by provider (trying GetGoogleIdOption / Web OAuth)", e)
-            val fallbackOk = tryGoogleIdFallback()
-            if (!fallbackOk) {
-                signInWithGoogleWebOAuth(activity, onAuthSuccess, onAuthError, scope, onAuthCancelled)
+            val fallback = tryGoogleIdFallback()
+            if (fallback.isFailure) {
+                fallbackToWebOAuthOrReport(fallback.exceptionOrNull() ?: e)
             }
         } catch (e: GetCredentialException) {
-            if (env == MobileServicesEnvironment.MICROG || FirebaseRuntime.hasBrowserForOAuth(activity)) {
-                Log.w(TAG, "Credential Manager fallback to Web OAuth (${env.name}): ${e.message}", e)
-                signInWithGoogleWebOAuth(activity, onAuthSuccess, onAuthError, scope, onAuthCancelled)
-            } else {
-                Log.e(TAG, "Google Sign-In failed", e)
-                onAuthError(
-                    e.localizedMessage ?: AppLanguagePrefs.pick(
-                        "Google эрхээр нэвтрэхэд алдаа гарлаа.",
-                        "Failed to sign in with Google."
-                    )
-                )
-            }
+            Log.e(TAG, "Google Sign-In Credential Manager error", e)
+            fallbackToWebOAuthOrReport(e)
         } catch (t: Throwable) {
             if (t is CancellationException) throw t
-            if (env == MobileServicesEnvironment.MICROG || FirebaseRuntime.hasBrowserForOAuth(activity)) {
-                Log.w(TAG, "Sign-in exception fallback to Web OAuth (${env.name}): ${t.message}", t)
-                signInWithGoogleWebOAuth(activity, onAuthSuccess, onAuthError, scope, onAuthCancelled)
-            } else {
-                Log.e(TAG, "Google Sign-In failed", t)
-                onAuthError(
-                    t.localizedMessage ?: AppLanguagePrefs.pick(
-                        "Google эрхээр нэвтрэхэд алдаа гарлаа.",
-                        "Failed to sign in with Google."
-                    )
-                )
-            }
+            Log.e(TAG, "Google Sign-In failed", t)
+            onAuthError(FirebaseRuntime.formatThrowable(t))
         }
     }
 }
@@ -459,26 +427,16 @@ fun signInWithGoogleWebOAuth(
     context: Context,
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit,
-    scope: CoroutineScope? = null,
-    onAuthCancelled: () -> Unit = {}
+    scope: CoroutineScope? = null
 ) {
     val auth = FirebaseRuntime.authOrNull(context)
     if (auth == null) {
-        onAuthError(cloudAuthUnavailableMessage())
+        onAuthError(formatAuthInitDiagnostic(context))
         return
     }
     val activity = context as? Activity
     if (activity == null) {
-        onAuthError(
-            AppLanguagePrefs.pick(
-                "Вэб нэвтрэлтийн цонх нээх боломжгүй байна.",
-                "Unable to open Web OAuth sign-in window."
-            )
-        )
-        return
-    }
-    if (!FirebaseRuntime.hasBrowserForOAuth(context)) {
-        onAuthError(cloudAuthUnavailableMessage())
+        onAuthError("java.lang.IllegalStateException: Context is not an Activity; cannot open Web OAuth.")
         return
     }
 
@@ -500,7 +458,8 @@ fun signInWithGoogleWebOAuth(
                 }
             }
             .addOnFailureListener { e ->
-                handleWebOAuthFailure(e, onAuthError, onAuthCancelled)
+                Log.e(TAG, "Google Web OAuth pending result failed", e)
+                onAuthError(FirebaseRuntime.formatThrowable(e))
             }
         return
     }
@@ -518,36 +477,12 @@ fun signInWithGoogleWebOAuth(
                 }
             }
             .addOnFailureListener { e ->
-                handleWebOAuthFailure(e, onAuthError, onAuthCancelled)
+                Log.e(TAG, "Google Web OAuth failed", e)
+                onAuthError(FirebaseRuntime.formatThrowable(e))
             }
     } catch (t: Throwable) {
         Log.e(TAG, "Unable to launch Google Web OAuth activity", t)
-        onAuthError(t.localizedMessage ?: cloudAuthUnavailableMessage())
-    }
-}
-
-private fun handleWebOAuthFailure(
-    e: Exception,
-    onAuthError: (String) -> Unit,
-    onAuthCancelled: () -> Unit
-) {
-    val errorCode = (e as? FirebaseAuthException)?.errorCode
-    val msg = e.localizedMessage.orEmpty()
-    if ((e is FirebaseAuthWebException && errorCode == "ERROR_WEB_CONTEXT_CANCELED") ||
-        errorCode == "ERROR_WEB_CONTEXT_CANCELED" ||
-        msg.contains("canceled", ignoreCase = true) ||
-        msg.contains("cancelled", ignoreCase = true)
-    ) {
-        Log.w(TAG, "Google Web OAuth cancelled by user: $msg", e)
-        onAuthCancelled()
-    } else {
-        Log.e(TAG, "Google Web OAuth failed", e)
-        onAuthError(
-            e.localizedMessage ?: AppLanguagePrefs.pick(
-                "Вэб хөтчөөр Google нэвтрэхэд алдаа гарлаа.",
-                "Failed to sign in with Google via browser."
-            )
-        )
+        onAuthError(FirebaseRuntime.formatThrowable(t))
     }
 }
 

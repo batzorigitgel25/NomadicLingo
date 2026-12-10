@@ -25,6 +25,26 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Restore keystore and Firebase config
+        env:
+          KS: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+          GSJ: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$KS" ]; then
+            printf '%s' "$KS" | tr -d '[:space:]' | base64 -d > debug.keystore
+            echo "Restored debug.keystore from DEBUG_KEYSTORE_B64 secret"
+          elif [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+            echo "Restored debug.keystore from debug.keystore.base64"
+          fi
+
+          if [ -n "$GSJ" ]; then
+            printf '%s' "$GSJ" > app/google-services.json
+            echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON secret"
+          elif [ ! -f app/google-services.json ]; then
+            echo "::warning::app/google-services.json is missing! Google Sign-In and cloud sync will stay disabled until GOOGLE_SERVICES_JSON secret is added."
+          fi
+
       - name: Ensure debug keystore exists for CI build
         run: |
           if [ ! -f debug.keystore ]; then
@@ -38,6 +58,7 @@ jobs:
               -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
           fi
+          keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android | grep -E "SHA1:|SHA256:" || true
 
       - name: Build Shrunk Beta APK
         run: |
